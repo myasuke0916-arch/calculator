@@ -1,8 +1,139 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>四則逆算</title><style>*{box-sizing:border-box}body{font:17px system-ui,sans-serif;background:#f3f4f6;color:#171717;margin:0}main{max-width:480px;margin:auto;padding:18px}h1{font-size:20px}input{width:100%;font-size:25px;padding:16px;border:1px solid #aaa;border-radius:12px;background:white}#result{background:white;border-radius:12px;padding:18px;margin:12px 0;min-height:100px;font-size:34px;overflow-wrap:anywhere}#status{font-size:14px;color:#555;margin-top:8px}.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}button{font:600 24px system-ui;border:1px solid #ddd;border-radius:10px;background:white;color:#171717;min-height:58px;touch-action:manipulation}button:active{background:#ddd}.op{background:#e3e9f2}.clear{background:#fce9e7}small{display:block;color:#555;margin-top:14px}</style><main><h1>四則逆算</h1><input id="eq" placeholder="例：36÷□+7=19" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" aria-label="数式"><div id="result" aria-live="polite"><div id="answer">—</div><div id="status">数式を入力してください</div></div><div class="keys" id="keys"><button type="button">7</button><button type="button">8</button><button type="button">9</button><button type="button">÷</button><button type="button">4</button><button type="button">5</button><button type="button">6</button><button type="button">×</button><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">−</button><button type="button">0</button><button type="button">.</button><button type="button">□</button><button type="button">+</button><button type="button">(</button><button type="button">)</button><button type="button">%</button><button type="button">=</button><button type="button">全消去</button><button type="button">⌫</button><button type="button">←</button><button type="button">→</button></div><div id="ready" style="font-size:13px;margin-top:10px;color:#a33">計算機が起動していません。JavaScript対応ブラウザで開いてください。</div><small>□は1〜2個（すべて同じ値）。分数は ÷ または /、百分率は %。入力と同時に計算します。</small></main><script>
-function parse(s){let t=s.match(/\d+(?:\.\d*)?|\.\d+|[x+\-*/()%]/g)||[],i=0;if(t.join('')!==s)throw Error();function atom(){let c=t[i++],n;if(c==='('){n=expr();if(t[i++]!==')')throw Error()}else if(c==='x')n=['x'];else if(c&&/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(c))n=['n',Number(c)];else throw Error();while(t[i]==='%'){i++;n=['/',n,['n',100]]}return n}function unary(){if(t[i]==='+'){i++;return unary()}if(t[i]==='-'){i++;return ['-', ['n',0],unary()]}return atom()}function term(){let n=unary();while(t[i]==='*'||t[i]==='/'){let o=t[i++];n=[o,n,unary()]}return n}function expr(){let n=term();while(t[i]==='+'||t[i]==='-'){let o=t[i++];n=[o,n,term()]}return n}let n=expr();if(i!==t.length)throw Error();return n}
-function count(n){return n[0]==='x'?1:n[0]==='n'?0:count(n[1])+count(n[2])}function val(n,x){let o=n[0];if(o==='x')return x;if(o==='n')return n[1];let a=val(n[1],x),b=val(n[2],x);return o==='+'?a+b:o==='-'?a-b:o==='*'?a*b:a/b}
-function invert(n,y){let [o,a,b]=n;if(o==='x')return y;let left=count(a)>0,k=val(left?b:a,0);if(!Number.isFinite(k)||!Number.isFinite(y))return NaN;if(o==='+' )return invert(left?a:b,y-k);if(o==='-')return invert(left?a:b,left?y+k:k-y);if(o==='*')return invert(left?a:b,y/k);return invert(left?a:b,left?y*k:k/y)}
-function add(a,b,k=1){return Array.from({length:Math.max(a.length,b.length)},(_,i)=>(a[i]||0)+k*(b[i]||0))}function mul(a,b){let r=Array(a.length+b.length-1).fill(0);a.forEach((v,i)=>b.forEach((w,j)=>r[i+j]+=v*w));return r}function rat(n){let [o,a,b]=n;if(o==='x')return [[0,1],[1]];if(o==='n')return [[a],[1]];let [p,q]=rat(a),[r,t]=rat(b);if(o==='*')return [mul(p,r),mul(q,t)];if(o==='/')return [mul(p,t),mul(q,r)];return [add(mul(p,t),mul(r,q),o==='+'?1:-1),mul(q,t)]}
-function solve(raw){let s=raw.normalize('NFKC').replace(/\s/g,'').replace(/[□◻?Xｘ]/g,'x').replace(/[×✕]/g,'*').replace(/÷/g,'/').replace(/[−–]/g,'-');let parts=s.split('=');if(parts.length!==2||!parts[0]||!parts[1])return {status:'数式を入力中'};let a,b;try{a=parse(parts[0]);b=parse(parts[1])}catch{return {status:'数式を入力中・構文を確認'}}let c=count(a)+count(b);if(c<1||c>2)return {status:'□を1〜2個入力してください'};let [p,q]=rat(a),[r,t]=rat(b);let f=add(mul(p,t),mul(r,q),-1);if(!f.every(Number.isFinite))return {status:'計算範囲外'};while(f.length>1&&f.at(-1)===0)f.pop();let roots=[];if(f.length===1)return {status:f[0]===0?'一意解なし・定義域を確認':'解なし'};if(f.length===2)roots=[-f[0]/f[1]];else if(f.length===3){let [C,B,A]=f;let d=B*B-4*A*C;if(d<0&&Math.abs(d)<=1e-14*(B*B+Math.abs(4*A*C)))d=0;if(d>=0){let h=-0.5*(B+(B>=0?1:-1)*Math.sqrt(d));roots=h===0?[0]:[h/A,C/h]}}else return {status:'対応範囲外'};roots=roots.filter(x=>{let l=val(a,x),r=val(b,x);return [x,l,r].every(Number.isFinite)&&Math.abs(l-r)<=1e-9*Math.max(1,Math.abs(l),Math.abs(r))}).sort((a,b)=>a-b);roots=roots.filter((x,i)=>i===0||x!==roots[i-1]);return roots.length?{roots,status:'検算一致（数値計算）'}:{status:'実数解なし・または検算不一致'}}
-const eq=document.querySelector('#eq'),answer=document.querySelector('#answer'),status=document.querySelector('#status');function update(){let r=solve(eq.value);answer.textContent=!r.roots?'—':'□ = '+r.roots.map(x=>Number(x.toPrecision(12))).join('、');status.textContent=r.status}eq.addEventListener('input',update);for(let b of document.querySelectorAll('#keys button')){let k=b.textContent;b.textContent=k;if('÷×−+()%='.includes(k))b.className='op';if(k==='全消去'){b.className='clear';b.style.fontSize='17px'}b.addEventListener('pointerdown',e=>e.preventDefault());b.onclick=()=>{let a=eq.selectionStart,z=eq.selectionEnd;if(k==='全消去')eq.value='';else if(k==='⌫')eq.setRangeText('',a===z?Math.max(0,a-1):a,z,'end');else if(k==='←'||k==='→'){let p=Math.max(0,Math.min(eq.value.length,(k==='←'?a-1:z+1)));eq.setSelectionRange(p,p)}else eq.setRangeText(k,a,z,'end');update()};}document.querySelector('#ready').textContent='計算機起動済み';document.querySelector('#ready').style.color='#286b42';
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>四則逆算</title><style>*{box-sizing:border-box}body{font:17px system-ui,sans-serif;background:#f3f4f6;color:#171717;margin:0}main{max-width:480px;margin:auto;padding:18px}h1{font-size:20px}input{width:100%;font-size:25px;padding:16px;border:1px solid #aaa;border-radius:12px;background:white}#result{background:white;border-radius:12px;padding:18px;margin:12px 0;min-height:100px;font-size:34px;overflow-wrap:anywhere}.root+.root{border-top:1px solid #e5e7eb;margin-top:12px;padding-top:12px}.root-alt{font-size:19px;font-weight:400;color:#555;margin-top:3px}#status{font-size:14px;color:#555;margin-top:8px}.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}button{font:600 24px system-ui;border:1px solid #ddd;border-radius:10px;background:white;color:#171717;min-height:58px;touch-action:manipulation}button:active{background:#ddd}button.clear{grid-column:1/-1}.op{background:#e3e9f2}.clear{background:#fce9e7}small{display:block;color:#555;margin-top:14px}</style><main><h1>四則逆算</h1><input id="eq" placeholder="例：36÷□+7=19" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" aria-label="数式"><div id="result" aria-live="polite"><div id="answer">—</div><div id="status">数式を入力してください</div></div><div class="keys" id="keys"><button type="button">7</button><button type="button">8</button><button type="button">9</button><button type="button">÷</button><button type="button">4</button><button type="button">5</button><button type="button">6</button><button type="button">×</button><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">−</button><button type="button">0</button><button type="button">.</button><button type="button">□</button><button type="button">+</button><button type="button">(</button><button type="button">)</button><button type="button">/</button><button type="button">%</button><button type="button">=</button><button type="button">⌫</button><button type="button">←</button><button type="button">→</button><button type="button">全消去</button></div><div id="ready" style="font-size:13px;margin-top:10px;color:#a33">計算機が起動していません。JavaScript対応ブラウザで開いてください。</div><small>□は1〜2個（すべて同じ値）。分数は /（または ÷）、百分率は %。分数・小数を併記します。括弧は自動補完されます。</small></main><script>
+function parse(s){let t=s.match(/\d+(?:\.\d*)?|\.\d+|[x+\-*/()%]/g)||[],i=0;if(t.join('')!==s)throw Error();function atom(){let c=t[i++],n;if(c==='('){n=expr();if(t[i++]!==')')throw Error()}else if(c==='x')n=['x'];else if(c&&/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(c))n=['n',c];else throw Error();while(t[i]==='%'){i++;n=['/',n,['n',100]]}return n}function unary(){if(t[i]==='+'){i++;return unary()}if(t[i]==='-'){i++;return ['-', ['n',0],unary()]}return atom()}function term(){let n=unary();while(t[i]==='*'||t[i]==='/'){let o=t[i++];n=[o,n,unary()]}return n}function expr(){let n=term();while(t[i]==='+'||t[i]==='-'){let o=t[i++];n=[o,n,term()]}return n}let n=expr();if(i!==t.length)throw Error();return n}
+function count(n){return n[0]==='x'?1:n[0]==='n'?0:count(n[1])+count(n[2])}
+
+// Rational arithmetic: retain exact decimal/fraction values throughout the calculation.
+function abs(n){return n<0n?-n:n}
+function gcd(a,b){a=abs(a);b=abs(b);while(b){[a,b]=[b,a%b]}return a}
+function Q(n,d=1n){if(!d)throw Error('zero denominator');if(d<0n){n=-n;d=-d}let g=gcd(n,d);return {n:n/g,d:d/g}}
+const ZERO=Q(0n),ONE=Q(1n);
+function fromDecimal(value){let [a,b='']=String(value).split('.');return Q(BigInt((a||'0')+b),10n**BigInt(b.length))}
+function qadd(a,b){return Q(a.n*b.d+b.n*a.d,a.d*b.d)}
+function qsub(a,b){return Q(a.n*b.d-b.n*a.d,a.d*b.d)}
+function qmul(a,b){return Q(a.n*b.n,a.d*b.d)}
+function qdiv(a,b){return Q(a.n*b.d,a.d*b.n)}
+function qneg(a){return {n:-a.n,d:a.d}}
+function qabs(a){return {n:abs(a.n),d:a.d}}
+function qcmp(a,b){let n=a.n*b.d-b.n*a.d;return n<0n?-1:n>0n?1:0}
+function qnum(a){
+  if(!a.n)return 0;
+  let n=abs(a.n).toString(),d=a.d.toString();
+  let ns=n.slice(0,16),ds=d.slice(0,16);
+  return Math.sign(Number(a.n))*Number(ns)/Number(ds)*10**(n.length-ns.length-d.length+ds.length)
+}
+function val(n,x,exact=false){
+  let [o,a,b]=n;
+  if(o==='x')return x;
+  if(o==='n')return exact?fromDecimal(a):Number(a);
+  let l=val(a,x,exact),r=val(b,x,exact);
+  if(exact)return o==='+'?qadd(l,r):o==='-'?qsub(l,r):o==='*'?qmul(l,r):qdiv(l,r);
+  return o==='+'?l+r:o==='-'?l-r:o==='*'?l*r:l/r
+}
+function add(a,b,k=1){return Array.from({length:Math.max(a.length,b.length)},(_,i)=>k===1?qadd(a[i]||ZERO,b[i]||ZERO):qsub(a[i]||ZERO,b[i]||ZERO))}
+function mul(a,b){let r=Array(a.length+b.length-1).fill(ZERO);a.forEach((v,i)=>b.forEach((w,j)=>r[i+j]=qadd(r[i+j],qmul(v,w))));return r}
+function rat(n){let [o,a,b]=n;if(o==='x')return [[ZERO,ONE],[ONE]];if(o==='n')return [[fromDecimal(a)],[ONE]];let [p,q]=rat(a),[r,t]=rat(b);if(o==='*')return [mul(p,r),mul(q,t)];if(o==='/')return [mul(p,t),mul(q,r)];return [add(mul(p,t),mul(r,q),o==='+'?1:-1),mul(q,t)]}
+function isqrt(n){if(n<2n)return n;let x=1n<<BigInt(Math.ceil(n.toString(2).length/2));while(true){let y=(x+n/x)/2n;if(y>=x)return x;x=y}}
+function squareRoot(a){let n=isqrt(a.n),d=isqrt(a.d);return n*n===a.n&&d*d===a.d?Q(n,d):null}
+function solve(raw){
+  let s=raw.normalize('NFKC').replace(/\s/g,'').replace(/[□◻?Xｘ]/g,'x').replace(/[×✕]/g,'*').replace(/÷/g,'/').replace(/[−–]/g,'-');
+  if(s.length>512)return {status:'数式が長すぎます'};
+  let parts=s.split('=');
+  if(parts.length!==2||!parts[0]||!parts[1])return {status:'数式を入力中'};
+  let a,b;try{a=parse(parts[0]);b=parse(parts[1])}catch{return {status:'数式を入力中・構文を確認'}}
+  let c=count(a)+count(b);if(c<1||c>2)return {status:'□を1〜2個入力してください'};
+  try{
+    let [p,q]=rat(a),[r,t]=rat(b);
+    if(q.every(v=>v.n===0n)||t.every(v=>v.n===0n))return {status:'定義域がありません（ゼロ除算）'};
+    let f=add(mul(p,t),mul(r,q),-1);
+    while(f.length>1&&f.at(-1).n===0n)f.pop();
+    if(f.length===1)return {status:f[0].n===0n?'一意解なし・定義域を確認':'解なし'};
+    let roots=[],approx=[];
+    if(f.length===2)roots=[qdiv(qneg(f[0]),f[1])];
+    else if(f.length===3){
+      let [C,B,A]=f,D=qsub(qmul(B,B),qmul(Q(4n),qmul(A,C)));
+      if(D.n<0n)return {status:'実数解なし'};
+      let sqrt=squareRoot(D),twoA=qmul(Q(2n),A);
+      if(sqrt)roots=[qdiv(qsub(qneg(B),sqrt),twoA),qdiv(qadd(qneg(B),sqrt),twoA)];
+      else{
+        // Scale coefficients to avoid unnecessary floating-point overflow.
+        let scale=[qabs(A),qabs(B),qabs(C)].reduce((m,v)=>qcmp(m,v)>0?m:v);
+        let an=qnum(qdiv(A,scale)),bn=qnum(qdiv(B,scale)),cn=qnum(qdiv(C,scale));
+        let dn=Math.sqrt(qnum(qdiv(D,qmul(scale,scale))));
+        let h=-0.5*(bn+(bn>=0?1:-1)*dn);
+        approx=h===0?[-bn/(2*an)]:[h/an,cn/h]
+      }
+    }else return {status:'対応範囲外'};
+    roots=roots.filter(x=>{try{return qcmp(val(a,x,true),val(b,x,true))===0}catch{return false}}).sort(qcmp);
+    roots=roots.filter((x,i)=>i===0||qcmp(x,roots[i-1])!==0);
+    if(roots.length)return {roots:roots.map(exact=>({exact})),status:'分数による厳密な検算一致'};
+    approx=approx.filter(x=>{let l=val(a,x),r=val(b,x);return [x,l,r].every(Number.isFinite)&&Math.abs(l-r)<=1e-9*Math.max(1,Math.abs(l),Math.abs(r))}).sort((a,b)=>a-b);
+    approx=approx.filter((x,i)=>i===0||x!==approx[i-1]);
+    return approx.length?{roots:approx.map(approx=>({approx})),status:'検算一致（近似値）'}:{status:'実数解なし・または検算不一致'}
+  }catch{return {status:'計算範囲外・または数式を確認'}}
+}
+function decimalText(q){
+  let n=abs(q.n),whole=n/q.d,rem=n%q.d,sign=q.n<0n?'-':'';
+  if(!rem)return sign+whole.toString();
+  let digits='',significant=0;
+  while(rem&&digits.length<100&&significant<18){
+    rem*=10n;let digit=rem/q.d;rem%=q.d;digits+=digit.toString();
+    if(digit!==0n||significant)significant++
+  }
+  if(rem&&significant===0){let x=qnum(q);if(x!==0&&Number.isFinite(x))return '約 '+Number(x.toPrecision(12)).toString()}
+  return sign+whole.toString()+'.'+digits+(rem?'…':'')
+}
+const eq=document.querySelector('#eq'),answer=document.querySelector('#answer'),status=document.querySelector('#status');
+function update(){
+  let r=solve(eq.value);
+  answer.replaceChildren();
+  if(!r.roots)answer.textContent='—';
+  else for(let root of r.roots){
+    let row=document.createElement('div'),primary=document.createElement('div'),alt=document.createElement('div');
+    row.className='root';alt.className='root-alt';
+    if(root.exact){
+      let q=root.exact;
+      primary.textContent='□ = '+q.n+'/'+q.d;
+      alt.textContent='小数：'+decimalText(q)
+    }else{
+      primary.textContent='□ ≈ '+Number(root.approx.toPrecision(12));
+      alt.textContent='厳密な分数表記なし（無理数）'
+    }
+    row.append(primary,alt);answer.append(row)
+  }
+  status.textContent=r.status
+}
+// Buttons and native keyboard use the same caret-aware editing rules.
+function edit(k){
+  let a=eq.selectionStart,z=eq.selectionEnd,v=eq.value;
+  if(k==='全消去'){eq.value='';eq.setSelectionRange(0,0)}
+  else if(k==='⌫'){
+    if(a===z&&v[a-1]==='('&&v[a]===')')eq.setRangeText('',a-1,a+1,'end');
+    else eq.setRangeText('',a===z?Math.max(0,a-1):a,z,'end')
+  }else if(k==='←'||k==='→'){
+    let p=k==='←'?(a===z?a-1:a):(a===z?z+1:z);
+    p=Math.max(0,Math.min(v.length,p));eq.setSelectionRange(p,p)
+  }else if(k==='('){
+    let selected=v.slice(a,z);
+    eq.setRangeText('('+selected+')',a,z,'end');
+    eq.setSelectionRange(a+1,a+1+selected.length)
+  }else if(k===')'&&a===z&&v[a]===')')eq.setSelectionRange(a+1,a+1);
+  else eq.setRangeText(k,a,z,'end');
+  update()
+}
+eq.addEventListener('beforeinput',e=>{
+  if(!e.cancelable||e.isComposing)return;
+  let k=e.data&&e.data.normalize('NFKC');
+  if(e.inputType==='insertText'&&(k==='('||k===')')){e.preventDefault();edit(k)}
+  else if(e.inputType==='deleteContentBackward'&&eq.selectionStart===eq.selectionEnd&&eq.value[eq.selectionStart-1]==='('&&eq.value[eq.selectionStart]===')'){e.preventDefault();edit('⌫')}
+});
+eq.addEventListener('input',update);
+for(let b of document.querySelectorAll('#keys button')){
+  let k=b.textContent;
+  if('÷×−+()/%='.includes(k))b.className='op';
+  if(k==='全消去'){b.className='clear';b.style.fontSize='17px'}
+  b.addEventListener('pointerdown',e=>e.preventDefault());
+  b.onclick=()=>edit(k)
+}
+document.querySelector('#ready').textContent='計算機起動済み';
+document.querySelector('#ready').style.color='#286b42';
 </script></html>
